@@ -26,6 +26,11 @@ main{max-width:1080px;margin:0 auto;padding:20px 16px 48px;display:grid;grid-tem
 .tag.b{background:#e3f0ff;color:#2f6fd1}
 .soon{display:flex;align-items:center;justify-content:center;min-height:260px;border:4px dashed #f0d6bd;border-radius:24px;color:#c8a888;font-weight:bold;font-size:18px;background:rgba(255,255,255,.5)}
 footer{text-align:center;color:#c8a888;font-size:13px;padding:0 0 32px}
+.links{max-width:1080px;margin:0 auto;padding:0 16px 32px;text-align:center}
+.links h2{margin:0 0 12px;font-size:18px;color:var(--sub)}
+.links div{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+.links a{font-weight:bold;color:var(--pink);text-decoration:none;background:#fff;border-radius:999px;padding:10px 20px;box-shadow:0 4px 0 rgba(90,62,27,.08);transition:transform .15s}
+.links a:hover,.links a:focus-visible{transform:translateY(-2px);outline:none}
 </style>
 </head>
 <body>
@@ -34,6 +39,14 @@ footer{text-align:center;color:#c8a888;font-size:13px;padding:0 0 32px}
  <p>あそびたい ゲームを えらんでね</p>
 </header>
 <main id="list"></main>
+<!-- ほかの ゲームおきばへの リンク -->
+<nav class="links" aria-label="ほかの ゲームおきば">
+ <h2>ほかの ゲームおきば</h2>
+ <div>
+  <a href="https://ichi39.github.io/KazuGame/">KazuGame →</a>
+  <a href="https://ichi39.github.io/SimpleGames/">SimpleGames →</a>
+ </div>
+</nav>
 <footer>RinGame</footer>
 <script>
 // ゲームを ふやすときは ここに 1つ たして、games/〈なまえ〉/ に index.html を おいてね
