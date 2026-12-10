@@ -140,7 +140,7 @@ function newState(p){return normalize({p:p.slice(),page:0,unlocked:1});}
 
 // ---------- じょうたい ----------
 let mode='title',T=0,state=null,players=[],pageRT=[],villagerChars=[],uiButtons=[],parts=[];
-let msg={text:'',t:0},clearOverlay=false,helpT=0,edgeCD=0,sel=[-1,-1],drawingImgs=[];
+let msg={text:'',t:0},clearOverlay=false,helpT=0,edgeCD=0,sel=[-1,-1],album=[],albumUI={page:0,sel:-1};
 let home={sleepT:0,foodT:0,cat:null};
 let hasSave=!!loadSave();
 let menuOpen=false;
@@ -173,9 +173,96 @@ function setupFromState(){
  }));
  players=[0,1].map(i=>({i,ci:state.p[i],x:520+i*120,y:580,dir:i?-1:1,walk:0,moving:false,hammer:0,bubble:null,prompt:null}));
  home.cat={name:'ミケ',col:'#f4a261',x:880,y:620,tx:880,ty:620,dir:-1,t:0,follow:-1,ft:0,wt:2,sit:true,moving:false,bubble:null};
- rebuildDrawings();
+ initAlbum();
 }
-function rebuildDrawings(){drawingImgs=state.drawings.map(src=>{const im=new Image();im.src=src;return im;});}
+// ---------- アルバム（え の ほぞん） ----------
+// え は IndexedDB に おおきい まま ほぞん。つかえない ときは localStorage に ちいさく ほぞん。
+const DB={db:null,ok:false,tried:false};
+function dbOpen(){return new Promise(res=>{try{const rq=indexedDB.open('futari-ouchi',1);rq.onupgradeneeded=()=>{rq.result.createObjectStore('drawings',{keyPath:'id',autoIncrement:true});};rq.onsuccess=()=>{DB.db=rq.result;DB.ok=true;res(true);};rq.onerror=()=>res(false);rq.onblocked=()=>res(false);}catch(e){res(false);}});}
+function dbAll(){return new Promise(res=>{try{const r=DB.db.transaction('drawings').objectStore('drawings').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res([]);}catch(e){res([]);}});}
+function dbAdd(rec){return new Promise(res=>{try{const r=DB.db.transaction('drawings','readwrite').objectStore('drawings').add(rec);r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);}catch(e){res(null);}});}
+function albumItem(rec){const im=new Image();im.src=rec.src;return{id:rec.id,t:rec.t||null,by:rec.by||null,src:rec.src,img:im};}
+async function initAlbum(){
+ if(!DB.tried){DB.tried=true;await dbOpen();}
+ const old=(state.drawings||[]).map(d=>typeof d==='string'?{src:d,t:null,by:state.p.slice()}:d);
+ if(DB.ok){
+  if(old.length){for(const d of old)await dbAdd({src:d.src,t:d.t||null,by:d.by||state.p.slice()});state.drawings=[];save();}
+  album=(await dbAll()).map(albumItem);
+ }else album=old.map(albumItem);
+ album.sort((a,b)=>(a.t||0)-(b.t||0)||(a.id||0)-(b.id||0));
+}
+async function addDrawing(full,thumb){
+ const rec={t:Date.now(),by:state.p.slice(),src:full};
+ if(DB.ok){const id=await dbAdd(rec);if(id!=null){rec.id=id;album.push(albumItem(rec));return;}}
+ rec.src=thumb;state.drawings.push(rec);if(state.drawings.length>12)state.drawings.shift();save();album.push(albumItem(rec));if(album.length>12)album.shift();
+}
+const WDAY=['にち','げつ','か','すい','もく','きん','ど'];
+function fmtDate(t,wd){if(!t)return 'ひづけ わからない';const d=new Date(t);return d.getFullYear()+'ねん '+(d.getMonth()+1)+'がつ'+d.getDate()+'にち'+(wd?'（'+WDAY[d.getDay()]+'）':'');}
+function byNames(it){return (it.by||state.p).map(i=>CHARS[i]?CHARS[i].name:'').join(' と ');}
+function dataURLtoBlob(u){const [h,b]=u.split(','),bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:(h.match(/:(.*?);/)||[])[1]||'image/png'});}
+function exportDrawing(it){
+ const im=it.img,w=im.naturalWidth||980,h=im.naturalHeight||600,fh=Math.max(28,Math.round(w*.075));
+ const c=document.createElement('canvas');c.width=w;c.height=h+fh;const x=c.getContext('2d');
+ x.fillStyle='#fff8ee';x.fillRect(0,0,c.width,c.height);x.drawImage(im,0,0,w,h);
+ x.fillStyle='#5a3e1b';x.font='bold '+Math.round(fh*.4)+'px '+FONT;x.textBaseline='middle';
+ x.textAlign='left';x.fillText(fmtDate(it.t,true),fh*.4,h+fh/2);
+ x.textAlign='right';x.fillText(byNames(it)+' ・ ふたりの おうち',w-fh*.4,h+fh/2);
+ return c.toDataURL('image/png');
+}
+function downloadDrawing(it){
+ try{
+  const d=it.t?new Date(it.t):null,stamp=d?d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0'):'nodate';
+  const name='futari-no-ouchi-e-'+stamp+'-'+(it.id||album.indexOf(it)+1)+'.png';
+  const blob=dataURLtoBlob(exportDrawing(it));
+  const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(isIOS&&navigator.canShare&&window.File){const f=new File([blob],name,{type:'image/png'});if(navigator.canShare({files:[f]})){navigator.share({files:[f]}).catch(()=>{});return;}}
+  const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  showMsg('がぞうを ダウンロードしたよ',2.5);
+ }catch(e){showMsg('ダウンロード できなかったよ',2.5);}
+}
+function startAlbum(){setMode('album');albumUI={page:0,sel:-1};}
+function drawAlbumMode(){
+ ctx.fillStyle='#e8a598';ctx.fillRect(0,0,VW,VH);
+ ctx.fillStyle='rgba(255,255,255,.15)';for(let y=20;y<VH;y+=40)for(let x=(y/40%2)*30+15;x<VW;x+=60){heart(x,y,10,'rgba(255,255,255,.18)');}
+ ctx.fillStyle='rgba(0,0,0,.12)';rr(48,36,1184,660,28);ctx.fill();ctx.fillStyle='#fffaf2';rr(40,28,1184,652,28);ctx.fill();
+ ctx.strokeStyle='#f0d6bd';ctx.lineWidth=3;ctx.setLineDash([10,8]);rr(56,44,1152,620,22);ctx.stroke();ctx.setLineDash([]);
+ const list=album.slice().reverse(); // あたらしい じゅん
+ if(albumUI.sel>=0&&list[albumUI.sel]){
+  const it=list[albumUI.sel];
+  txt(fmtDate(it.t,true),640,72,30,'#5a3e1b');
+  ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(256,106,780,478);ctx.fillStyle='#fff';ctx.fillRect(250,100,780,478);
+  if(it.img.complete&&it.img.naturalWidth)ctx.drawImage(it.img,250,100,780,478);
+  ctx.strokeStyle='#e0cfa9';ctx.lineWidth=3;ctx.strokeRect(250,100,780,478);
+  txt('かいた ひと： '+byNames(it),640,604,20,'#8a6a48');
+  if(albumUI.sel>0)button(100,300,96,96,'◀',()=>{albumUI.sel--;},'#ff9f1c','#fff',36);
+  if(albumUI.sel<list.length-1)button(1084,300,96,96,'▶',()=>{albumUI.sel++;},'#ff9f1c','#fff',36);
+  button(350,618,320,56,'⬇ がぞうを ダウンロード',()=>downloadDrawing(it),'#06d6a0','#fff',24);
+  button(700,618,230,56,'いちらんへ',()=>{albumUI.page=Math.floor(albumUI.sel/6);albumUI.sel=-1;},'#ced4da','#555',24);
+  txt((albumUI.sel+1)+' / '+list.length,1150,72,20,'#8a6a48');
+  return;
+ }
+ txt('📒 ふたりの アルバム',640,82,40,'#ff5d8f','center',6);
+ txt('ぜんぶで '+list.length+' まい'+(list.length?' ・ え を タッチすると おおきく みられるよ':''),640,124,20,'#8a6a48');
+ button(1060,50,150,52,'もどる',()=>setMode('home'),'#ced4da','#555',22);
+ if(!list.length){txt('まだ え が ないよ',640,330,34,'#8a6a48');txt('まちの「おえかき」で かいてみよう',640,385,24,'#a8896a');return;}
+ const pages=Math.ceil(list.length/6);albumUI.page=clamp(albumUI.page,0,pages-1);
+ for(let k=0;k<6;k++){
+  const idx=albumUI.page*6+k,it=list[idx];if(!it)break;
+  const x=130+(k%3)*350,y=150+Math.floor(k/3)*235,w=320,h=180;
+  ctx.save();ctx.translate(x+w/2,y+h/2);ctx.rotate(((idx*37)%7-3)*.006);
+  ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(-w/2+5,-h/2+6,w,h);ctx.fillStyle='#fff';ctx.fillRect(-w/2-8,-h/2-8,w+16,h+16);
+  if(it.img.complete&&it.img.naturalWidth)ctx.drawImage(it.img,-w/2,-h/2,w,h);
+  ctx.fillStyle='rgba(255,209,102,.75)';ctx.fillRect(-30,-h/2-18,60,20);
+  ctx.restore();
+  txt(fmtDate(it.t),x+w/2,y+h+28,19,'#5a3e1b');
+  uiButtons.push({x:x-8,y:y-8,w:w+16,h:h+16,cb:()=>{albumUI.sel=idx;}});
+ }
+ if(pages>1){
+  if(albumUI.page>0)button(400,622,110,50,'◀',()=>{albumUI.page--;},'#ff9f1c','#fff',26);
+  if(albumUI.page<pages-1)button(770,622,110,50,'▶',()=>{albumUI.page++;},'#ff9f1c','#fff',26);
+  txt((albumUI.page+1)+' / '+pages+' ページ',640,647,22,'#8a6a48');
+ }
+}
 
 // ---------- にゅうりょく ----------
 const ctrl=[0,1].map(()=>({jx:0,jy:0,joyId:null,ox:0,oy:0,act:false,press:0}));
@@ -400,7 +487,7 @@ function mkInteractsWorld(){
  return arr;
 }
 function mkInteractsHome(){
- return[{kind:'sleep',x:270,y:520,r:150,label:'🛏 ねる'},{kind:'eat',x:640,y:560,r:140,label:'🍙 ごはん'},{kind:'exit',x:1115,y:480,r:110,label:'🚪 そとへ'},{kind:'pet',x:home.cat.x,y:home.cat.y,r:85,label:'🐾 なでる',cat:home.cat}];
+ return[{kind:'sleep',x:270,y:520,r:150,label:'🛏 ねる'},{kind:'eat',x:640,y:560,r:140,label:'🍙 ごはん'},{kind:'exit',x:1115,y:480,r:110,label:'🚪 そとへ'},{kind:'album',x:800,y:485,r:100,label:'📒 アルバム'},{kind:'pet',x:home.cat.x,y:home.cat.y,r:85,label:'🐾 なでる',cat:home.cat}];
 }
 function nearest(p,arr){let best=null,bd=1e9;for(const it of arr){const d=Math.hypot(p.x-it.x,p.y-it.y);if(d<it.r&&d/it.r<bd){bd=d/it.r;best=it;}}return best;}
 function movePlayer(p,v,dt,b){p.x=clamp(p.x+v.x*270*dt,b.x0,b.x1);p.y=clamp(p.y+v.y*200*dt,b.y0,b.y1);p.moving=Math.hypot(v.x,v.y)>.1;if(p.moving)p.walk+=dt*12;if(Math.abs(v.x)>.15)p.dir=v.x>0?1:-1;}
@@ -545,6 +632,7 @@ function doHomeAction(p){
  const it=p.prompt,other=players[1-p.i];
  if(!it){floatText(p.x,p.y-110,'♪',PC[p.i]);return;}
  if(it.kind==='exit'){exitHome();return;}
+ if(it.kind==='album'){startAlbum();return;}
  if(it.kind==='pet'){const c=it.cat;c.follow=p.i;c.ft=6;c.sit=false;say(c,'ニャー',1.6);say(p,'よしよし',1.6);SFX.meow();for(let k=0;k<4;k++)addP({type:'heart',x:c.x+rand(-15,15),y:c.y-40,vx:rand(-30,30),vy:rand(-90,-50),life:1.2,col:'#ff5d8f',size:14});return;}
  if(Math.hypot(other.x-it.x,other.y-it.y)>230){say(p,it.kind==='sleep'?'いっしょに ねよう〜':'いっしょに たべよう〜');say(other,'？',1.4);SFX.nope();return;}
  if(it.kind==='sleep'){home.sleepT=3.6;players.forEach(q=>q.bubble=null);say(p,'おやすみ',1);}
@@ -570,10 +658,14 @@ function drawHome(){
  if(!state.origami.length)txt('おりがみを かざれるよ',255,145,16,'rgba(90,62,27,.45)');
  // え
  const frames=[[410,96],[800,96],[930,96],[800,196]];
- frames.forEach(([fx,fy],i)=>{const im=drawingImgs[drawingImgs.length-1-i];ctx.fillStyle='#8b5a2b';rr(fx-6,fy-6,122,80,6);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(fx,fy,110,68);if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,fx,fy,110,68);else{txt('え',fx+55,fy+34,20,'rgba(0,0,0,.15)');}});
+ frames.forEach(([fx,fy],i)=>{const ai=album[album.length-1-i],im=ai&&ai.img;ctx.fillStyle='#8b5a2b';rr(fx-6,fy-6,122,80,6);ctx.fill();ctx.fillStyle='#fff';ctx.fillRect(fx,fy,110,68);if(im&&im.complete&&im.naturalWidth)ctx.drawImage(im,fx,fy,110,68);else{txt('え',fx+55,fy+34,20,'rgba(0,0,0,.15)');}});
  // ヨーヨー
  if(state.yoyos.length){ctx.strokeStyle='#8b5a2b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(165,212);ctx.quadraticCurveTo(280,226,400,212);ctx.stroke();
   state.yoyos.slice(-10).forEach((c,i)=>{const x=178+i*23,big=c==='big',r=big?13:10,y=262+Math.sin(T*1.5+i)*2;ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x,216);ctx.lineTo(x,y-r);ctx.stroke();drawYoyoBall(x,y,r,big?'#ffd166':c,big);});}
+ // アルバムの たな
+ ctx.fillStyle='#a47148';rr(735,385,130,62,8);ctx.fill();ctx.fillStyle='#8b5a2b';ctx.fillRect(745,400,110,4);
+ ctx.fillStyle='#ff8fab';rr(762,360,76,30,5);ctx.fill();ctx.fillStyle='#fff';rr(770,366,40,18,3);ctx.fill();heart(822,375,9,'#fff');
+ txt('アルバム',800,425,15,'#ffe8c7');
  // ドア
  ctx.fillStyle='#8b5e3c';rr(1060,250,110,190,12);ctx.fill();ctx.fillStyle='#ffd166';circle(1150,350,6);ctx.fill();txt('そと',1115,290,20,'#ffe8c7');
  // しょくぶつ
@@ -617,8 +709,8 @@ function drawDown(id,v){
 function drawMove(id,v){const s=dr.strokes&&dr.strokes.get(id);if(!s)return;const nx=v.x-PAPER.x,ny=v.y-PAPER.y;strokeSeg(s.o,s.x,s.y,nx,ny);s.x=nx;s.y=ny;}
 function strokeSeg(o,x1,y1,x2,y2){const c=dr.pctx;c.strokeStyle=dr.erase[o]?'#fff':dr.col[o];c.lineWidth=dr.erase[o]?dr.size[o]*2.5:dr.size[o];c.lineCap='round';c.lineJoin='round';c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
 function finishDraw(){
- try{const t=document.createElement('canvas');t.width=245;t.height=150;t.getContext('2d').drawImage(dr.paper,0,0,245,150);state.drawings.push(t.toDataURL('image/jpeg',.75));if(state.drawings.length>6)state.drawings.shift();rebuildDrawings();save();}catch(e){}
- setMode('world');SFX.done();showMsg(pairDone()?'え が できた！ ふたりの いえに かざったよ':'え が できた！ ふたりの いえが なおったら かざれるよ',3.5);
+ try{const t=document.createElement('canvas');t.width=245;t.height=150;t.getContext('2d').drawImage(dr.paper,0,0,245,150);addDrawing(dr.paper.toDataURL('image/png'),t.toDataURL('image/jpeg',.75));}catch(e){}
+ setMode('world');SFX.done();showMsg(pairDone()?'え が できた！ いえに かざって アルバムにも いれたよ':'え が できた！ ふたりの いえが なおったら かざれるよ',3.5);
 }
 function drawDrawMode(){
  ctx.fillStyle='#f6e7cb';ctx.fillRect(0,0,VW,VH);
@@ -897,6 +989,7 @@ function draw(){
   case 'balloon':drawBalloonMode();break;
   case 'origami':drawOriMode();break;
   case 'yoyo':drawYoyoMode();break;
+  case 'album':drawAlbumMode();break;
  }
  drawParticles();drawMsg();
  ctx.restore();
