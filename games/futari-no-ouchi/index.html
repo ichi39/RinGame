@@ -829,12 +829,22 @@ function newYoyo(big){const r=big?60:32;return{x:rand(POOL.x+r+30,POOL.x+POOL.w-
 function ringPos(y,k){return y.big?{x:y.x+(k?1:-1)*y.r*.6,y:y.y-y.r-14}:{x:y.x+Math.sin(y.ph)*5,y:y.y-y.r-14};}
 function startYoyo(){
  setMode('yoyo');
- yy={list:[],hooks:[0,1].map(s=>({s,x:s?900:380,y:120,on:false,pid:null,hold:0,target:null,ring:0,sy:0})),t:0,dur:50,caught:[],over:false,respawn:[],hintT:0};
+ yy={list:[],hooks:[0,1].map(s=>({s,x:s?1220:60,y:250+HOOK_L,hx:s?1220:60,hy:250,vx:0,vy:0,on:false,pid:null,hold:0,target:null,ring:0,sy:0})),t:0,dur:50,caught:[],over:false,respawn:[],hintT:0};
  for(let i=0;i<7;i++)yy.list.push(newYoyo(false));yy.list.push(newYoyo(true));
- showMsg('わっかに フックを あわせて じっと…ひっかけたら うえへ！',4);
+ showMsg('もちてを もって、フックを わっかに あわせて じっと…ひっかけたら うえへ！',4.5);
 }
-function yoyoDown(id,v,side){if(yy.over)return;const h=yy.hooks[side];if(h.on)return;h.on=true;h.pid=id;h.x=clamp(v.x,20,VW-20);h.y=clamp(v.y-80,20,VH-20);}
-function yoyoMove(id,v){const h=yy.hooks&&yy.hooks.find(q=>q.pid===id);if(!h)return;h.x=clamp(v.x,20,VW-20);h.y=clamp(v.y-80,20,VH-20);}
+// ゆびで もつのは もちて（こより の うえ）。フックは ひもの さきに ぶらさがって ゆれる
+const HOOK_L=150;
+function setHandle(h,v){h.hx=clamp(v.x,20,VW-20);h.hy=clamp(v.y,10,VH-30);}
+function yoyoDown(id,v,side){if(yy.over)return;const h=yy.hooks[side];if(h.on)return;h.on=true;h.pid=id;setHandle(h,v);h.x=h.hx;h.y=h.hy+HOOK_L;h.vx=h.vy=0;}
+function yoyoMove(id,v){const h=yy.hooks&&yy.hooks.find(q=>q.pid===id);if(!h)return;setHandle(h,v);}
+function stepHook(h,dt){
+ if(!h.on){h.hx=h.s?1220:60;h.hy=250;h.x=h.hx;h.y=h.hy+HOOK_L;h.vx=h.vy=0;return;}
+ h.vy+=900*dt;h.vx+=(h.hx-h.x)*10*dt;const d=Math.exp(-5*dt);h.vx*=d;h.vy*=d;
+ let nx=h.x+h.vx*dt,ny=h.y+h.vy*dt;const dx=nx-h.hx,dy=ny-h.hy,dd=Math.hypot(dx,dy);
+ if(dd>HOOK_L){nx=h.hx+dx/dd*HOOK_L;ny=h.hy+dy/dd*HOOK_L;}
+ if(dt>0){h.vx=(nx-h.x)/dt;h.vy=(ny-h.y)/dt;}h.x=nx;h.y=ny;
+}
 function unhook(h,silent){const y=h.target;if(y){y.hookedBy=y.hookedBy.filter(s=>s!==h.s);if(!silent){floatText(y.x,y.y-y.r,'ポチャン','#4d96ff',20);SFX.boing();}}h.target=null;h.hold=0;}
 function yoyoUp(id){const h=yy.hooks&&yy.hooks.find(q=>q.pid===id);if(!h)return;unhook(h);h.on=false;h.pid=null;}
 function catchYoyo(y){
@@ -856,9 +866,10 @@ function updateYoyo(dt){
   if(y.y<POOL.y+y.r+40){y.y=POOL.y+y.r+40;y.vy=Math.abs(y.vy);}if(y.y>POOL.y+POOL.h-y.r-15){y.y=POOL.y+POOL.h-y.r-15;y.vy=-Math.abs(y.vy);}
  }
  for(const h of yy.hooks){
+  stepHook(h,dt);
   if(!h.on)continue;
   if(!h.target){
-   let cand=null,ck=0,bd=26;
+   let cand=null,ck=0,bd=30;
    for(const y of yy.list){if(y.hookedBy.length&&!y.big)continue;for(let k=0;k<(y.big?2:1);k++){if(y.big&&y.hookedBy.length&&yy.hooks[y.hookedBy[0]].ring===k)continue;const rp=ringPos(y,k),d=Math.hypot(rp.x-h.x,rp.y-h.y);if(d<bd){bd=d;cand=y;ck=k;}}}
    if(cand){h.hold+=dt;if(h.hold>.35){h.target=cand;h.ring=ck;h.sy=h.y;cand.hookedBy.push(h.s);cand.hookedByLast=h.s;SFX.tap();floatText(h.x,h.y-30,'ひっかかった！',PC[h.s],20);}}
    else h.hold=0;
@@ -898,13 +909,17 @@ function drawYoyoMode(){
   for(let k=0;k<(y.big?2:1);k++){const rp=ringPos(y,k);ctx.strokeStyle='#fff';ctx.lineWidth=2.5;ctx.beginPath();ctx.moveTo(y.x+(y.big?(k?1:-1)*y.r*.4:0),y.y+bob-y.r+4);ctx.lineTo(rp.x,rp.y+bob+8);ctx.stroke();ctx.strokeStyle=y.big?'#ff5d8f':'#ffe066';ctx.lineWidth=3;circle(rp.x,rp.y+bob,9);ctx.stroke();}
  }
  for(const h of yy.hooks){
-  const x=h.on?h.x:(h.s?900:380),y=h.on?h.y:130;ctx.globalAlpha=h.on?1:.45;
-  ctx.strokeStyle='#fffbe6';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x,y-170);ctx.lineTo(x,y-12);ctx.stroke();
-  ctx.fillStyle=PC[h.s];rr(x-7,y-190,14,26,5);ctx.fill();
-  ctx.strokeStyle='#c0c0c0';ctx.lineWidth=3.5;ctx.beginPath();ctx.moveTo(x,y-14);ctx.lineTo(x,y);ctx.arc(x-6,y,6,0,Math.PI*.9);ctx.stroke();
+  const x=h.x,y=h.y,hx=h.hx,hy=h.hy;ctx.globalAlpha=h.on?1:.5;
+  // ひも（こより）
+  ctx.strokeStyle='#fffbe6';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(hx,hy+14);ctx.quadraticCurveTo((hx+x)/2+(x-hx)*.15,(hy+y)/2+8,x,y-14);ctx.stroke();
+  // フック
+  ctx.save();ctx.translate(x,y);ctx.rotate(Math.atan2(x-hx,y-hy)*-1);ctx.strokeStyle='#c0c0c0';ctx.lineWidth=3.5;ctx.beginPath();ctx.moveTo(0,-14);ctx.lineTo(0,0);ctx.arc(-6,0,6,0,Math.PI*.9);ctx.stroke();ctx.restore();
+  // もちて
+  ctx.fillStyle=PC[h.s];rr(hx-10,hy-34,20,50,8);ctx.fill();ctx.strokeStyle='rgba(255,255,255,.7)';ctx.lineWidth=2.5;for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(hx-9,hy-26+k*11);ctx.lineTo(hx+9,hy-20+k*11);ctx.stroke();}
+  ctx.strokeStyle='#fff';ctx.lineWidth=2;rr(hx-10,hy-34,20,50,8);ctx.stroke();
   if(h.on&&!h.target&&h.hold>0){ctx.strokeStyle=PC[h.s];ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,y,20,-Math.PI/2,-Math.PI/2+Math.PI*2*clamp(h.hold/.35,0,1));ctx.stroke();}
-  if(h.target&&!(h.target.big&&h.target.hookedBy.length<2)){const lift=clamp((h.sy-h.y)/90,0,1);txt('うえへ ↑',x+40,y-40,18,PC[h.s],'left',5);ctx.fillStyle='rgba(255,255,255,.7)';rr(x-50,y-230,100,10,5);ctx.fill();ctx.fillStyle=PC[h.s];rr(x-50,y-230,100*lift,10,5);ctx.fill();}
-  txt((h.s+1)+'P',x,y-205,18,'#fff','center',4,PC[h.s]);ctx.globalAlpha=1;
+  if(h.target&&!(h.target.big&&h.target.hookedBy.length<2)){const lift=clamp((h.sy-h.y)/90,0,1);txt('うえへ ↑',hx+24,hy+30,18,PC[h.s],'left',5);ctx.fillStyle='rgba(255,255,255,.7)';rr(hx+24,hy+46,90,10,5);ctx.fill();ctx.fillStyle=PC[h.s];rr(hx+24,hy+46,90*lift,10,5);ctx.fill();}
+  txt((h.s+1)+'P',h.on?hx+(h.s?-30:30):hx,h.on?Math.max(16,hy-24):hy-76,18,'#fff','center',4,PC[h.s]);if(!h.on)txt('ここを もつ',hx,hy-52,15,'#fff','center',4,'rgba(0,0,0,.35)');ctx.globalAlpha=1;
  }
  txt('1P',60,690,26,PC[0],'center',5);txt('2P',1220,690,26,PC[1],'center',5);
  pill(150,112,'つれた かず '+yy.caught.length,'left',24);
