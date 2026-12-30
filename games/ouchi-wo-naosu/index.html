@@ -563,12 +563,13 @@ function drawItem(k,x,y,s=1,on){at(x,y,s,s,0,()=>{
  if(k==='ribbon')bow(0,0,1.15,'#ff7eb6');
  if(k==='moon')shape([[8,-28],[-16,-20],[-26,2],[-14,24],[10,28],[24,18],[4,14],[-6,0],[-2,-16]],{fill:'#ffe066',smooth:true});});}
 const Uni={bg:'uni',
- enter(){this.u={x:640,y:420,dir:1,sp:0,happy:0,eat:0,sleep:0,walk:0,jump:0,tx:640};this.items=ITEMS.map((t,i)=>({...t,hx:270+i*123,hy:655,x:270+i*123,y:655,ptr:null}));this.ball=null;this.team=mkTeam(560);this.team.forEach((c,i)=>{c.x=[120,215,1065,1160][i];c.y=c.gy=530+(i%2)*25;c.ride=false;});
+ enter(){const g=G.uni;if(g.food>=1&&g.clean>=1&&g.fun>=1){g.food=g.clean=g.fun=.25;save();} // まえの ほぞんで まんたんの まま とまっていたら なおす
+  this.u={x:640,y:420,dir:1,sp:0,happy:0,eat:0,sleep:0,walk:0,jump:0,tx:640};this.items=ITEMS.map((t,i)=>({...t,hx:270+i*123,hy:655,x:270+i*123,y:655,ptr:null}));this.ball=null;this.team=mkTeam(560);this.team.forEach((c,i)=>{c.x=[120,215,1065,1160][i];c.y=c.gy=530+(i%2)*25;c.ride=false;});
   this.kit={x:960,y:560,tx:960,w:0,sp:0};this.t=0;this.dance=0;this.pet=0;const d=clamp(1.1-G.uni.clean,0,1);this.mud=[[-40,18],[10,-20],[45,20],[-15,30],[-70,-8]].map((q,i)=>({x:q[0],y:q[1],a:i<Math.ceil(d*5)?1:0}));say('ユニコーンと あそぼう');SFX.neigh();},
  mouth(){return{x:this.u.x+150*1.15*this.u.dir,y:this.u.y-85*1.15};},
  onUni(v){const u=this.u,dx=(v.x-u.x)*u.dir;return Math.abs(dx)<125&&Math.abs(v.y-u.y+10)<90||Math.hypot(dx-115,v.y-(u.y-115))<85;},
- add(k,a){const g=G.uni,b=g[k];g[k]=clamp(b+a,0,1);if(b<1&&g[k]>=1){SFX.good();const m=k==='food'?'おなか いっぱい！':k==='clean'?'ぴかぴか！':'たのしい！';float(m,this.u.x,this.u.y-230,42);say(m);save();
-  if(g.food>=1&&g.clean>=1&&g.fun>=1&&!this.dance){this.dance=8;this.u.sleep=0;g.mane=(g.mane+1)%MANES.length;g.love++;SFX.big();setTimeout(()=>{if(scene===this)say('だいすき！ たてがみの いろが かわったよ');},1600);save();}}},
+ add(k,a){if(this.dance>0)return;const g=G.uni,b=g[k];g[k]=clamp(b+a,0,1);if(b<1&&g[k]>=1){SFX.good();const m=k==='food'?'おなか いっぱい！':k==='clean'?'ぴかぴか！':'たのしい！';float(m,this.u.x,this.u.y-230,42);say(m);save();
+  if(g.food>=1&&g.clean>=1&&g.fun>=1&&!this.dance){this.dance=8;this.u.sleep=0;g.mane=(g.mane+1)%MANES.length;g.love++;g.food=g.clean=g.fun=.25;SFX.big();setTimeout(()=>{if(scene===this)say('だいすき！ たてがみの いろが かわったよ');},1600);save();}}},
  putBall(){if(!this.ball)return;const it=this.items.find(q=>q.k==='ball');it.x=this.ball.x;it.y=this.ball.y;this.ball=null;SFX.drop();},
  down(id,v){
   if(this.ball&&!this.ball.held&&Math.hypot(v.x-762,v.y-655)<56){this.putBall();return;} // たなの ばしょを タップで もどる
@@ -619,7 +620,7 @@ const Uni={bg:'uni',
    if(play&&b.cool<=0&&Math.hypot(b.x-k.x,b.y-k.y)<55){b.vx=rand(-300,300);b.vy=-420;b.cool=.5;k.hop=1;SFX.mew();}
    if(b.y>=559&&Math.abs(b.vx)<40){b.rest+=dt;if(b.rest>(play?4:1.5))this.putBall();}else b.rest=0;
   }else if(!b&&Math.random()<dt*.15&&!hold)u.tx=rand(480,800);
-  if(this.dance>0){this.dance-=dt;u.happy=1;u.tx=640+Math.sin(T*1.6)*170;if(Math.random()<dt*14)confetti();if(this.dance<=0){this.dance=0;G.uni.food=G.uni.clean=G.uni.fun=.25;this.mud.forEach((m,i)=>{if(i<2)m.a=1;});save();}}
+  if(this.dance>0){this.dance-=dt;u.happy=1;u.tx=640+Math.sin(T*1.6)*170;if(Math.random()<dt*14)confetti();if(this.dance<=0){this.dance=0;this.mud.forEach((m,i)=>{if(i<2)m.a=1;});save();}}
   if(u.sleep<=0&&!(hold&&this.dance<=0)){const dx=u.tx-u.x,v=clamp(dx*3,-300,300);u.sp=Math.abs(v);if(u.sp>22){u.x+=v*dt;if(Math.abs(dx)>12)u.dir=dx>0?1:-1;u.walk+=dt*11;}}else u.sp=0;
   // こねこ
   if(b&&!b.held)k.tx=b.x;else if(Math.random()<dt*.4)k.tx=rand(200,1080);const kd=k.tx-k.x;k.sp=Math.abs(kd)>20?160:0;if(k.sp){k.x+=Math.sign(kd)*k.sp*dt;k.w+=dt*12;}k.hop=Math.max(0,(k.hop||0)-dt*2);
@@ -638,7 +639,7 @@ const Uni={bg:'uni',
   if(this.ball)drawItem('ball',this.ball.x,this.ball.y,1.1);
   drawP();parts._d=1;this.items.forEach(it=>{if(it.ptr!==null)drawItem(it.k,it.x,it.y,1.35);});
   // メーター
-  [['food','apple','ごはん'],['clean','shower','きれい'],['fun','ball','あそぶ']].forEach((m,i)=>{const x=400+i*200,y=44;drawItem(m[1],x-20,y,.62);box(x+68,y,122,26,{fill:'#fff',lw:4});ctx.fillStyle=['#ff7b7b','#6cc4f0','#ff7eb6'][i];ctx.fillRect(x+10,y-10,116*g[m[0]],20);});
+  [['food','apple','ごはん'],['clean','shower','きれい'],['fun','ball','あそぶ']].forEach((m,i)=>{const x=400+i*200,y=44;drawItem(m[1],x-20,y,.62);box(x+68,y,122,26,{fill:'#fff',lw:4});ctx.fillStyle=['#ff7b7b','#6cc4f0','#ff7eb6'][i];ctx.fillRect(x+10,y-10,116*(this.dance>0?1:g[m[0]]),20);});
   if(g.love){shape(heartPts(1065,46,20),{fill:'#ff7eb6',smooth:true,lw:4});txt('×'+g.love,1115,46,28);}
   if(this.dance>0&&this.dance<7.3)txt('だいすき！',640,130,72,'#ff6f91',{out:20});
   else if(this.t<5)bubble(640,130,'なでたり ごはんを あげたり してね',28);
